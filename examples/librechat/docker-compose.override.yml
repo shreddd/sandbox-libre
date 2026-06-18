@@ -1,0 +1,6 @@
+services:
+  api:
+    environment:
+      CONFIG_PATH: /app/librechat.yaml
+    volumes:
+      - ./examples/librechat/librechat.mcp.yaml:/app/librechat.yaml:ro

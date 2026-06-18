@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: sandbox-SESSION_ID
+  namespace: librechat-sandbox
+  labels:
+    app: session-sandbox
+    session-id: SESSION_ID
+spec:
+  restartPolicy: Never
+  containers:
+    - name: sandbox
+      image: librechat-sandbox:latest
+      imagePullPolicy: IfNotPresent
+      ports:
+        - containerPort: 8080
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        runAsNonRoot: true
+        capabilities:
+          drop: ["ALL"]
+      volumeMounts:
+        - name: workspace
+          mountPath: /workspace
+  volumes:
+    - name: workspace
+      emptyDir:
+        sizeLimit: 2Gi

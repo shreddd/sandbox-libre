@@ -1,0 +1,143 @@
+services:
+  api:
+    container_name: librechat-api
+    image: registry.librechat.ai/danny-avila/librechat-dev:latest
+    restart: unless-stopped
+    depends_on:
+      - mongodb
+      - meilisearch
+      - rag_api
+      - librechat-mcp
+    ports:
+      - "${PORT:-3080}:${PORT:-3080}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      HOST: 0.0.0.0
+      PORT: ${PORT:-3080}
+      CONFIG_PATH: /app/librechat.yaml
+      MONGO_URI: mongodb://mongodb:27017/LibreChat
+      MEILI_HOST: http://meilisearch:7700
+      RAG_PORT: ${RAG_PORT:-8000}
+      RAG_API_URL: http://rag_api:${RAG_PORT:-8000}
+    env_file:
+      - .env
+    volumes:
+      - ./librechat.yaml:/app/librechat.yaml:ro
+      - ./images:/app/client/public/images
+      - ./uploads:/app/uploads
+      - ./logs:/app/logs
+    networks:
+      - librechat-stack
+
+  mongodb:
+    container_name: librechat-mongodb
+    image: mongo:8.0.20
+    restart: unless-stopped
+    command: mongod --noauth
+    volumes:
+      - ./data-node:/data/db
+    networks:
+      - librechat-stack
+
+  meilisearch:
+    container_name: librechat-meilisearch
+    image: getmeili/meilisearch:v1.35.1
+    restart: unless-stopped
+    environment:
+      MEILI_HOST: http://meilisearch:7700
+      MEILI_NO_ANALYTICS: "true"
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+    volumes:
+      - ./meili_data_v1.35.1:/meili_data
+    networks:
+      - librechat-stack
+
+  vectordb:
+    container_name: librechat-vectordb
+    image: pgvector/pgvector:0.8.0-pg15-trixie
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${RAG_PG_DB:-mydatabase}
+      POSTGRES_USER: ${RAG_PG_USER:-myuser}
+      POSTGRES_PASSWORD: ${RAG_PG_PASSWORD:-mypassword}
+    volumes:
+      - ./pgdata:/var/lib/postgresql/data
+    networks:
+      - librechat-stack
+
+  rag_api:
+    container_name: librechat-rag-api
+    image: registry.librechat.ai/danny-avila/librechat-rag-api-dev-lite:latest
+    restart: unless-stopped
+    depends_on:
+      - vectordb
+    environment:
+      DB_HOST: vectordb
+      DB_PORT: 5432
+      DB_NAME: ${RAG_PG_DB:-mydatabase}
+      DB_USER: ${RAG_PG_USER:-myuser}
+      DB_PASS: ${RAG_PG_PASSWORD:-mypassword}
+      RAG_PORT: ${RAG_PORT:-8000}
+    env_file:
+      - .env
+    networks:
+      - librechat-stack
+
+  sandbox-broker:
+    container_name: sandbox-broker
+    build:
+      context: ../..
+      dockerfile: broker/Dockerfile
+    restart: unless-stopped
+    environment:
+      SANDBOX_PROVIDER: docker
+      SANDBOX_IMAGE: librechat-sandbox:latest
+      SANDBOX_RUNTIME_PORT: "8080"
+      SANDBOX_DOCKER_NETWORK: librechat-stack
+      SANDBOX_WORKSPACE_ROOT: /tmp/librechat-sandboxes
+      SANDBOX_STARTUP_TIMEOUT: "30"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /tmp/librechat-sandboxes:/tmp/librechat-sandboxes
+    networks:
+      - librechat-stack
+
+  librechat-mcp:
+    container_name: librechat-mcp
+    build:
+      context: ../..
+      dockerfile: librechat_mcp/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - sandbox-broker
+    environment:
+      BROKER_BASE_URL: http://sandbox-broker:8000
+      MCP_SERVER_TRANSPORT: streamable-http
+      MCP_SERVER_HOST: 0.0.0.0
+      MCP_SERVER_PORT: "8001"
+      MCP_SERVER_PATH: /mcp
+      MCP_SANDBOX_USER_NAMESPACE: librechat
+      MCP_SANDBOX_DEFAULT_TTL: "1800"
+      MCP_SANDBOX_DEFAULT_TIMEOUT: "20"
+    networks:
+      - librechat-stack
+
+  sandbox-template:
+    container_name: librechat-sandbox-template
+    build:
+      context: ../..
+      dockerfile: sandbox/Dockerfile
+    image: librechat-sandbox:latest
+    command: ["uvicorn", "sandbox.server:app", "--host", "0.0.0.0", "--port", "8080"]
+    read_only: true
+    tmpfs:
+      - /tmp
+    profiles:
+      - template-only
+    networks:
+      - librechat-stack
+
+networks:
+  librechat-stack:
+    name: librechat-stack

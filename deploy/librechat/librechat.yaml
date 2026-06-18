@@ -1,0 +1,20 @@
+version: 1.2.8
+
+mcpSettings:
+  allowedDomains:
+    - librechat-mcp
+
+mcpServers:
+  sandbox:
+    type: streamable-http
+    url: http://librechat-mcp:8001/mcp
+    headers:
+      X-LibreChat-User-ID: "{{LIBRECHAT_USER_ID}}"
+      X-LibreChat-User-Email: "{{LIBRECHAT_USER_EMAIL}}"
+    timeout: 120000
+    initTimeout: 30000
+    serverInstructions: true
+
+interface:
+  mcpServers:
+    placeholder: "Session Sandboxes"

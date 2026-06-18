@@ -1,0 +1,56 @@
+services:
+  broker:
+    build:
+      context: ../..
+      dockerfile: broker/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      SANDBOX_PROVIDER: docker
+      SANDBOX_IMAGE: librechat-sandbox:latest
+      SANDBOX_RUNTIME_PORT: "8080"
+      SANDBOX_DOCKER_NETWORK: sandbox-net
+      SANDBOX_WORKSPACE_ROOT: /tmp/librechat-sandboxes
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /tmp/librechat-sandboxes:/tmp/librechat-sandboxes
+    networks:
+      - sandbox-net
+
+  librechat-mcp:
+    build:
+      context: ../..
+      dockerfile: librechat_mcp/Dockerfile
+    ports:
+      - "8001:8001"
+    environment:
+      BROKER_BASE_URL: http://broker:8000
+      MCP_SERVER_TRANSPORT: streamable-http
+      MCP_SERVER_HOST: 0.0.0.0
+      MCP_SERVER_PORT: "8001"
+      MCP_SERVER_PATH: /mcp
+      MCP_SANDBOX_USER_NAMESPACE: librechat
+      MCP_SANDBOX_DEFAULT_TTL: "1800"
+      MCP_SANDBOX_DEFAULT_TIMEOUT: "20"
+    depends_on:
+      - broker
+    networks:
+      - sandbox-net
+
+  sandbox-template:
+    build:
+      context: ../..
+      dockerfile: sandbox/Dockerfile
+    image: librechat-sandbox:latest
+    command: ["uvicorn", "sandbox.server:app", "--host", "0.0.0.0", "--port", "8080"]
+    read_only: true
+    tmpfs:
+      - /tmp
+    networks:
+      - sandbox-net
+    profiles:
+      - template-only
+
+networks:
+  sandbox-net:
+    name: sandbox-net

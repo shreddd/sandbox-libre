@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sandbox-broker
+  namespace: librechat-sandbox
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sandbox-broker
+  template:
+    metadata:
+      labels:
+        app: sandbox-broker
+    spec:
+      serviceAccountName: sandbox-broker
+      containers:
+        - name: broker
+          image: librechat-sandbox-broker:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: SANDBOX_PROVIDER
+              value: kubernetes
+            - name: SANDBOX_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: SANDBOX_RUNTIME_PORT
+              value: "8080"
+          ports:
+            - containerPort: 8000
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
